@@ -1,0 +1,53 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-exemplo}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mudar_isto}
+      POSTGRES_DB: ${POSTGRES_DB:-logistica}
+    volumes:
+      - dados_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: ./services/api
+    environment:
+      API_PORTA: ${API_PORTA:-3000}
+      DATABASE_URL: ${DATABASE_URL:-postgres://exemplo:mudar_isto@db:5432/logistica}
+      JWT_SEGREDO: ${JWT_SEGREDO:-mudar_isto}
+      RASTREIO_URL: ${RASTREIO_URL:-http://rastreio:4000}
+    ports:
+      - "3000:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+      rastreio:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  rastreio:
+    build: ./services/rastreio
+    environment:
+      RASTREIO_PORTA: ${RASTREIO_PORTA:-4000}
+      DATABASE_URL: ${DATABASE_URL:-postgres://exemplo:mudar_isto@db:5432/logistica}
+    ports:
+      - "4000:4000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:4000/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  dados_postgres:
