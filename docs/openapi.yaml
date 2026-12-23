@@ -1,0 +1,659 @@
+openapi: 3.0.3
+info:
+  title: API de Logística e Entregas
+  version: 0.1.0
+  description: |
+    API REST principal do Tema 3 – Logística e Entregas (Serviços Distribuídos 2026/2027).
+
+    Autenticação: JWT no cabeçalho `Authorization: Bearer <token>`, obtido em `POST /api/auth/login`.
+
+    Perfis de acesso:
+    - **ver**: consulta recursos.
+    - **editar**: inclui *ver* e permite criar e alterar recursos de domínio.
+    - **admin**: inclui *editar* e permite gerir utilizadores e perfis.
+
+    Todos os identificadores são UUID. Os erros têm sempre o formato `{ "erro": "mensagem" }`.
+servers:
+  - url: http://localhost:3000
+    description: Ambiente local (Docker Compose)
+
+tags:
+  - name: Estado
+  - name: Autenticação
+  - name: Utilizadores
+  - name: Encomendas
+  - name: Volumes
+  - name: Estafetas
+  - name: Entregas
+
+security:
+  - jwt: []
+
+paths:
+  /health:
+    get:
+      tags: [Estado]
+      summary: Verifica se a API está a funcionar
+      security: []
+      responses:
+        '200':
+          description: A API está a funcionar
+          content:
+            application/json:
+              example: { estado: ok, servico: api }
+
+  /api/auth/login:
+    post:
+      tags: [Autenticação]
+      summary: Inicia sessão e devolve um token JWT
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PedidoLogin' }
+            example: { email: maria@exemplo.pt, palavra_passe: segredo123 }
+      responses:
+        '200':
+          description: Sessão iniciada
+          content:
+            application/json:
+              example: { token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..., perfil: editar }
+        '400': { $ref: '#/components/responses/DadosInvalidos' }
+        '401':
+          description: Email ou palavra-passe incorretos
+          content:
+            application/json:
+              example: { erro: Credenciais inválidas }
+
+  /api/utilizadores:
+    get:
+      tags: [Utilizadores]
+      summary: Lista os utilizadores (perfil admin)
+      responses:
+        '200':
+          description: Lista de utilizadores
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Utilizador' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+        '403': { $ref: '#/components/responses/SemPermissao' }
+    post:
+      tags: [Utilizadores]
+      summary: Cria um utilizador (perfil admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NovoUtilizador' }
+            example: { email: joao@exemplo.pt, palavra_passe: segredo123, perfil: ver }
+      responses:
+        '201':
+          description: Utilizador criado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Utilizador' }
+        '400': { $ref: '#/components/responses/DadosInvalidos' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+        '403': { $ref: '#/components/responses/SemPermissao' }
+        '409':
+          description: Já existe um utilizador com este email
+          content:
+            application/json:
+              example: { erro: Email já registado }
+
+  /api/utilizadores/{id}/perfil:
+    patch:
+      tags: [Utilizadores]
+      summary: Altera o perfil de um utilizador (perfil admin)
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { perfil: admin }
+      responses:
+        '200':
+          description: Perfil alterado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Utilizador' }
+        '400': { $ref: '#/components/responses/DadosInvalidos' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+        '403': { $ref: '#/components/responses/SemPermissao' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+
+  /api/encomendas:
+    get:
+      tags: [Encomendas]
+      summary: Lista as encomendas
+      responses:
+        '200':
+          description: Lista de encomendas
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Encomenda' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+    post:
+      tags: [Encomendas]
+      summary: Cria uma encomenda (perfil editar)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NovaEncomenda' }
+            example: { nome_cliente: Maria Silva, morada: 'Rua das Flores, 10, Viana do Castelo' }
+      responses:
+        '201':
+          description: Encomenda criada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Encomenda' }
+        '400': { $ref: '#/components/responses/DadosInvalidos' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+        '403': { $ref: '#/components/responses/SemPermissao' }
+
+  /api/encomendas/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Encomendas]
+      summary: Obtém uma encomenda
+      responses:
+        '200':
+          description: Encomenda encontrada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Encomenda' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+    patch:
+      tags: [Encomendas]
+      summary: Altera uma encomenda (perfil editar)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { morada: 'Avenida Central, 5, Braga' }
+      responses:
+        '200':
+          description: Encomenda alterada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Encomenda' }
+        '400': { $ref: '#/components/responses/DadosInvalidos' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+        '403': { $ref: '#/components/responses/SemPermissao' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+    delete:
+      tags: [Encomendas]
+      summary: Apaga uma encomenda (perfil editar)
+      responses:
+        '204': { description: Encomenda apagada }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+        '403': { $ref: '#/components/responses/SemPermissao' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+
+  /api/encomendas/{id}/volumes:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Volumes]
+      summary: Lista os volumes de uma encomenda (relação 1-N)
+      responses:
+        '200':
+          description: Volumes da encomenda
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Volume' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+    post:
+      tags: [Volumes]
+      summary: Acrescenta um volume a uma encomenda (perfil editar)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NovoVolume' }
+            example: { peso_kg: 15.5, dimensoes: 120x80x20, descricao: Televisão }
+      responses:
+        '201':
+          description: Volume criado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Volume' }
+        '400': { $ref: '#/components/responses/DadosInvalidos' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+        '403': { $ref: '#/components/responses/SemPermissao' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+
+  /api/estafetas:
+    get:
+      tags: [Estafetas]
+      summary: Lista os estafetas
+      parameters:
+        - name: ativo
+          in: query
+          required: false
+          description: Filtra por estafetas ativos ou inativos
+          schema: { type: boolean }
+      responses:
+        '200':
+          description: Lista de estafetas
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Estafeta' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+    post:
+      tags: [Estafetas]
+      summary: Cria um estafeta (perfil editar)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NovoEstafeta' }
+            example: { nome: João Costa, telefone: '912345678', veiculo: Carrinha }
+      responses:
+        '201':
+          description: Estafeta criado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Estafeta' }
+        '400': { $ref: '#/components/responses/DadosInvalidos' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+        '403': { $ref: '#/components/responses/SemPermissao' }
+
+  /api/estafetas/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Estafetas]
+      summary: Obtém um estafeta
+      responses:
+        '200':
+          description: Estafeta encontrado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Estafeta' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+    patch:
+      tags: [Estafetas]
+      summary: Altera um estafeta, por exemplo para o desativar (perfil editar)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { ativo: false }
+      responses:
+        '200':
+          description: Estafeta alterado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Estafeta' }
+        '400': { $ref: '#/components/responses/DadosInvalidos' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+        '403': { $ref: '#/components/responses/SemPermissao' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+    delete:
+      tags: [Estafetas]
+      summary: Apaga um estafeta (perfil editar)
+      responses:
+        '204': { description: Estafeta apagado }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+        '403': { $ref: '#/components/responses/SemPermissao' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+
+  /api/entregas:
+    get:
+      tags: [Entregas]
+      summary: Lista as entregas
+      parameters:
+        - name: estado
+          in: query
+          required: false
+          schema: { $ref: '#/components/schemas/EstadoEntrega' }
+      responses:
+        '200':
+          description: Lista de entregas
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Entrega' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+    post:
+      tags: [Entregas]
+      summary: Cria uma entrega no estado "criada" (perfil editar)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { data_agendada: '2027-01-10T09:00:00Z' }
+      responses:
+        '201':
+          description: Entrega criada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Entrega' }
+        '400': { $ref: '#/components/responses/DadosInvalidos' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+        '403': { $ref: '#/components/responses/SemPermissao' }
+
+  /api/entregas/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Entregas]
+      summary: Obtém uma entrega
+      responses:
+        '200':
+          description: Entrega encontrada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Entrega' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+    delete:
+      tags: [Entregas]
+      summary: Apaga uma entrega que ainda esteja no estado "criada" (perfil editar)
+      responses:
+        '204': { description: Entrega apagada }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+        '403': { $ref: '#/components/responses/SemPermissao' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+        '409': { $ref: '#/components/responses/RegraNegocio' }
+
+  /api/entregas/{id}/volumes:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Entregas]
+      summary: Lista os volumes de uma entrega (relação N-N)
+      responses:
+        '200':
+          description: Volumes da entrega
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Volume' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+    post:
+      tags: [Entregas]
+      summary: Associa um volume a uma entrega (perfil editar)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { id_volumes: 3f1c2b9e-6a4d-4f7e-9b2a-1c5d8e7f6a01 }
+      responses:
+        '201': { description: Volume associado à entrega }
+        '400': { $ref: '#/components/responses/DadosInvalidos' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+        '403': { $ref: '#/components/responses/SemPermissao' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+        '409': { $ref: '#/components/responses/RegraNegocio' }
+
+  /api/entregas/{id}/estafeta:
+    patch:
+      tags: [Entregas]
+      summary: Atribui um estafeta à entrega (perfil editar)
+      description: Só é possível atribuir um estafeta **ativo**. A entrega passa ao estado "atribuida".
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { id_estafetas: 7b2e4c1a-9d3f-4a6b-8c5e-2f1a0b9c8d7e }
+      responses:
+        '200':
+          description: Estafeta atribuído
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Entrega' }
+        '400': { $ref: '#/components/responses/DadosInvalidos' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+        '403': { $ref: '#/components/responses/SemPermissao' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+        '409':
+          description: O estafeta está inativo
+          content:
+            application/json:
+              example: { erro: Só é possível atribuir entregas a estafetas ativos }
+
+  /api/entregas/{id}/estado:
+    patch:
+      tags: [Entregas]
+      summary: Muda o estado da entrega (perfil editar)
+      description: |
+        Só são aceites as transições válidas:
+        criada → atribuida → recolhida → em_transito → entregue;
+        em_transito → falhada → atribuida; criada/atribuida → cancelada.
+        "entregue" e "cancelada" são estados finais.
+        Cada mudança de estado é registada no Serviço de Rastreio.
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { estado: recolhida, latitude: 41.6932, longitude: -8.8329 }
+      responses:
+        '200':
+          description: Estado alterado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Entrega' }
+        '400': { $ref: '#/components/responses/DadosInvalidos' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+        '403': { $ref: '#/components/responses/SemPermissao' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+        '409':
+          description: Transição de estado inválida
+          content:
+            application/json:
+              example: { erro: 'Transição inválida: entregue → criada' }
+
+  /api/entregas/{id}/rastreio:
+    get:
+      tags: [Entregas]
+      summary: Histórico de rastreio da entrega, obtido do Serviço de Rastreio
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Eventos por ordem temporal
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/EventoRastreio' }
+              example:
+                - { id_eventos: 1a2b3c4d-0000-4000-8000-000000000001, estado: atribuida, latitude: null, longitude: null, data_registo: '2027-01-10T08:30:00Z' }
+                - { id_eventos: 1a2b3c4d-0000-4000-8000-000000000002, estado: recolhida, latitude: 41.6932, longitude: -8.8329, data_registo: '2027-01-10T09:05:00Z' }
+        '401': { $ref: '#/components/responses/NaoAutenticado' }
+        '404': { $ref: '#/components/responses/NaoEncontrado' }
+        '503':
+          description: O Serviço de Rastreio não está disponível
+          content:
+            application/json:
+              example: { erro: Serviço de Rastreio indisponível }
+
+components:
+  securitySchemes:
+    jwt:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      description: Identificador (UUID)
+      schema: { type: string, format: uuid }
+
+  responses:
+    DadosInvalidos:
+      description: Dados em falta ou com tipo incorreto
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Erro' }
+          example: { erro: 'O campo nome_cliente é obrigatório' }
+    NaoAutenticado:
+      description: Token em falta, inválido ou expirado
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Erro' }
+          example: { erro: Autenticação necessária }
+    SemPermissao:
+      description: O perfil do utilizador não permite esta operação
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Erro' }
+          example: { erro: Permissões insuficientes }
+    NaoEncontrado:
+      description: O recurso não existe
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Erro' }
+          example: { erro: Recurso não encontrado }
+    RegraNegocio:
+      description: A operação viola uma regra de negócio
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Erro' }
+          example: { erro: A entrega já não está no estado criada }
+
+  schemas:
+    Erro:
+      type: object
+      properties:
+        erro: { type: string }
+
+    Perfil:
+      type: string
+      enum: [ver, editar, admin]
+
+    EstadoEntrega:
+      type: string
+      enum: [criada, atribuida, recolhida, em_transito, entregue, falhada, cancelada]
+
+    PedidoLogin:
+      type: object
+      required: [email, palavra_passe]
+      properties:
+        email: { type: string, format: email }
+        palavra_passe: { type: string }
+
+    NovoUtilizador:
+      type: object
+      required: [email, palavra_passe, perfil]
+      properties:
+        email: { type: string, format: email }
+        palavra_passe: { type: string, minLength: 8 }
+        perfil: { $ref: '#/components/schemas/Perfil' }
+
+    Utilizador:
+      type: object
+      properties:
+        id_utilizadores: { type: string, format: uuid }
+        email: { type: string, format: email }
+        perfil: { $ref: '#/components/schemas/Perfil' }
+        data_criacao: { type: string, format: date-time }
+
+    NovaEncomenda:
+      type: object
+      required: [nome_cliente, morada]
+      properties:
+        nome_cliente: { type: string }
+        morada: { type: string }
+
+    Encomenda:
+      type: object
+      properties:
+        id_encomendas: { type: string, format: uuid }
+        id_utilizadores: { type: string, format: uuid }
+        nome_cliente: { type: string }
+        morada: { type: string }
+        estado: { type: string, enum: [pendente, em_entrega, concluida, cancelada] }
+        data_criacao: { type: string, format: date-time }
+      example:
+        id_encomendas: 5d6e7f80-1a2b-4c3d-8e9f-0a1b2c3d4e5f
+        id_utilizadores: 9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d
+        nome_cliente: Maria Silva
+        morada: 'Rua das Flores, 10, Viana do Castelo'
+        estado: pendente
+        data_criacao: '2027-01-05T14:20:00Z'
+
+    NovoVolume:
+      type: object
+      required: [peso_kg]
+      properties:
+        peso_kg: { type: number, minimum: 0, exclusiveMinimum: true }
+        dimensoes: { type: string }
+        descricao: { type: string }
+
+    Volume:
+      type: object
+      properties:
+        id_volumes: { type: string, format: uuid }
+        id_encomendas: { type: string, format: uuid }
+        peso_kg: { type: number }
+        dimensoes: { type: string }
+        descricao: { type: string }
+
+    NovoEstafeta:
+      type: object
+      required: [nome, telefone]
+      properties:
+        nome: { type: string }
+        telefone: { type: string }
+        veiculo: { type: string }
+
+    Estafeta:
+      type: object
+      properties:
+        id_estafetas: { type: string, format: uuid }
+        nome: { type: string }
+        telefone: { type: string }
+        veiculo: { type: string }
+        ativo: { type: boolean }
+
+    Entrega:
+      type: object
+      properties:
+        id_entregas: { type: string, format: uuid }
+        id_estafetas: { type: string, format: uuid, nullable: true }
+        estado: { $ref: '#/components/schemas/EstadoEntrega' }
+        data_agendada: { type: string, format: date-time }
+        data_criacao: { type: string, format: date-time }
+      example:
+        id_entregas: 2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f
+        id_estafetas: 7b2e4c1a-9d3f-4a6b-8c5e-2f1a0b9c8d7e
+        estado: atribuida
+        data_agendada: '2027-01-10T09:00:00Z'
+        data_criacao: '2027-01-08T10:00:00Z'
+
+    EventoRastreio:
+      type: object
+      properties:
+        id_eventos: { type: string, format: uuid }
+        estado: { $ref: '#/components/schemas/EstadoEntrega' }
+        latitude: { type: number, nullable: true }
+        longitude: { type: number, nullable: true }
+        data_registo: { type: string, format: date-time }
